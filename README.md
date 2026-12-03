@@ -9,7 +9,7 @@ pushes them to GitHub.
 
 | File | What it is |
 |---|---|
-| `rizobox_logger.py` | The app (window in `ui/index.html`, shown by Chromium). Refreshes every 5 s; **Save & Sync** saves one row and uploads |
+| `rizobox_logger.py` | The app (window drawn by `dashboard.py` with Qt/PySide6). Refreshes every 5 s; **Save & Sync** saves one row and uploads |
 | `config.json` | Connection settings and which channel/field holds each value. **Edit this** |
 | `host_push.py` | Receives and decodes the data the host pushes over Ethernet |
 | `modbus_scan.py` | Prints the host's raw registers so you can match them to the screen |
@@ -24,6 +24,8 @@ The Pi folder is a git clone of https://github.com/SabanM/Rizobox. To get the la
 ```bash
 cd ~/Documents/rizobox-logger && git pull
 ```
+
+If an update needs new packages, run `bash install.sh` again (safe to repeat).
 
 Your own `config.json` is not tracked by git, so pulling never overwrites it. New default settings
 arrive in `config.default.json`; compare with `diff config.default.json config.json`.
@@ -124,16 +126,13 @@ remote (`rclone config`).
 
 ## 5. Daily use
 
-* The window is a local web page (`ui/index.html`) that the app opens in a Chromium app window
-  (no tabs or address bar). Closing the window stops the app within about 20 seconds.
-  Set `"fullscreen": true` in `config.json` to open it fullscreen; **F11** toggles it too.
-* Top row: the average, range and today's trend of each value across the probes. Below, one card
-  per probe, refreshed every `poll_interval_s` seconds (no saving). The chip shows its state:
+* Start the app by double-clicking the **Rizobox Sensors** icon on the desktop (created by `install.sh`).
+  It is a native Python/Qt window (PySide6), no browser or terminal involved. It opens maximized;
+  **F11** toggles fullscreen, or set `"fullscreen": true` in `config.json`.
+* One card per probe, refreshed every `poll_interval_s` seconds (no saving): the current temperature,
+  moisture and conductivity with today's trend and min–max. The chip shows its state:
   green **Live**, orange **Check** (the reason is shown under its name), grey **Waiting**.
-* For the intended look, install the Inter font once: `sudo apt install fonts-inter`
-  (`install.sh` does it).
-* `python3 rizobox_logger.py --no-window` runs the logger without opening a window; open
-  http://127.0.0.1:8765 in any browser on the Pi to see it (`ui_port` in `config.json` changes the port).
+* The bottom bar shows the last save/sync and a ring counting down to the next auto-save.
 * **Save & Sync** saves the current reading as one row and pushes to GitHub.
 * With `auto_save_minutes` > 0 (default 10) the app also saves on its own while it is open, and pushes
   every `sync.auto_sync_minutes` (default 60). Set `auto_save_minutes` to 0 to save only when you press the button.

@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
 """Rizobox soil sensor logger: live view of 6 sensors, daily CSV, pushed to GitHub (data/sensors).
 
-The window is a local web page (ui/index.html) shown in a Chromium app window.
-Options: [config.json] [--no-window]
+The window is drawn with Qt (PySide6), see dashboard.py.
+Usage: rizobox_logger.py [config.json]
 """
 import collections
 import csv
 import datetime as dt
-import json
 import os
 import shutil
 import subprocess
 import sys
 import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from modbus_io import load_config, make_client, read_all_sensors, DEFAULT_CONFIG
 from host_push import HostReceiver, readings_from_channels
@@ -151,7 +148,6 @@ class Engine:
         self.syncing = False
         self.next_auto = None
         self.last_auto_sync = None
-        self.last_seen = time.time()          # last time a window asked for data
         self.receiver = None
         if cfg["connection"].get("mode") == "host_push":
             hist = self.logger.append_history if cfg.get("save_host_history", True) else None
@@ -286,7 +282,6 @@ class Engine:
 
     # ----- state for the window -----
     def state(self):
-        self.last_seen = time.time()
         with self.lock:
             last, err, hist = self.last, self.read_error, list(self.history)
             saved, syncing = dict(self.saved), self.syncing
@@ -336,94 +331,35 @@ class Engine:
             pass
 
 
-# ---------- local web server for the window ----------
-UI_DIR = os.path.join(APP_DIR, "ui")
+# ---------- start ----------
+ICON = os.path.join(APP_DIR, "assets", "rizobox.png")
 
 
-def make_handler(engine):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
-            pass
-
-        def _send(self, code, body, ctype="application/json"):
-            data = body if isinstance(body, bytes) else json.dumps(body).encode()
-            self.send_response(code)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(data)
-
-        def do_GET(self):
-            path = self.path.split("?")[0]
-            if path == "/api/state":
-                return self._send(200, engine.state())
-            if path in ("/", "/index.html"):
-                with open(os.path.join(UI_DIR, "index.html"), "rb") as f:
-                    return self._send(200, f.read(), "text/html; charset=utf-8")
-            self._send(404, {"error": "not found"})
-
-        def do_POST(self):
-            if self.path == "/api/save":
-                return self._send(200, {"ok": engine.save_and_sync()})
-            if self.path == "/api/open-folder":
-                engine.open_folder()
-                return self._send(200, {"ok": True})
-            self._send(404, {"error": "not found"})
-
-    return Handler
-
-
-def find_browser():
-    for name in ("chromium-browser", "chromium", "google-chrome", "google-chrome-stable"):
-        p = shutil.which(name)
-        if p:
-            return p
-    return None
-
-
-def open_window(url, cfg):
-    """Open the UI as an app window (Chromium without tabs or address bar)."""
-    br = find_browser()
-    if not br:
-        import webbrowser
-        webbrowser.open(url)
+def single_instance():
+    """Return a lock handle, or None if Rizobox is already running."""
+    import fcntl
+    f = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "rizobox.lock"), "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
         return None
-    profile = os.path.expanduser("~/.config/rizobox-window")
-    args = [br, f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
-            "--no-default-browser-check", "--disable-features=Translate", "--password-store=basic",
-            "--hide-crash-restore-bubble", "--disable-session-crashed-bubble",
-            "--class=Rizobox", "--start-fullscreen" if cfg.get("fullscreen") else "--start-maximized"]
-    return subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return f
 
 
 def main():
+    lock = single_instance()
+    if lock is None:
+        sys.exit("Rizobox is already running.")
+    try:
+        import dashboard
+    except ImportError as e:
+        sys.exit(f"PySide6 (Qt for Python) is missing ({e}). Run: bash install.sh")
     cfg = load_config(CONFIG_PATH)
-    port = int(cfg.get("ui_port", 8765))
-    url = f"http://127.0.0.1:{port}/"
     engine = Engine(cfg)
-    try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(engine))
-    except OSError:
-        # already running: just bring up another window on it
-        print("Rizobox is already running, opening its window.")
-        open_window(url, cfg)
-        return
     engine.start()
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f"Rizobox running at {url}")
-    if "--no-window" not in sys.argv:
-        open_window(url, cfg)
-        engine.last_seen = time.time() + 60   # give the window time to start
-    try:
-        # keep running while a window is open (it asks for data every 2 s)
-        while "--no-window" in sys.argv or time.time() - engine.last_seen < 20:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        engine.close()
-        server.shutdown()
+    code = dashboard.run(engine, ICON if os.path.exists(ICON) else None, bool(cfg.get("fullscreen")))
+    engine.close()
+    sys.exit(code)
 
 
 if __name__ == "__main__":
