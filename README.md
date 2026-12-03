@@ -2,8 +2,8 @@
 
 A desktop app for the Pi that reads the 6 soil probes (temperature, moisture, EC) from the
 **JDRK / Renke RS-XZJ-100 Environment Monitor Host** over Ethernet. It shows the readings live, appends them to
-`~/Desktop/sensors/data/YYYY-MM-DD.csv` (a new file starts each day) and pushes the `sensors`
-folder to OneDrive with rclone.
+`data/sensors/YYYY-MM-DD.csv` inside this repo folder (a new file starts each day), and commits and
+pushes them to GitHub.
 
 ## Files
 
@@ -82,48 +82,52 @@ The old Modbus settings are kept in `config_modbus_rtu.json` and `config_direct_
 (for reading the probes directly over USB, without the host). `modbus_scan.py` and `host_listen.py`
 are diagnostic tools.
 
-## 4. OneDrive sync with rclone
+## 4. Pushing the data to GitHub
 
-The app runs `rclone copy --update ~/Desktop/sensors onedrive:Raspberry_Rizobox/sensors`. It uploads
-new or changed files and **never deletes** anything on OneDrive.
+**Save & Sync** (and the automatic sync, every `sync.auto_sync_minutes`, default 60) runs:
+`git add data/sensors` → `git commit` → `git pull --rebase` → `git push`.
+The pull first brings in any code updates, so the Pi's data commits and code updates never block
+each other. Only files under `data/sensors` are committed by the app.
 
-Do this once on the Pi, at its desktop (you sign in in the Pi's browser; your password is never stored
-in the app):
-
-```bash
-rclone config
-```
-
-1. `n` (new remote), name: **`onedrive`**
-2. Storage type: **`onedrive`** (Microsoft OneDrive)
-3. `client_id` and `client_secret`: leave blank. Region: **`global`**
-4. Edit advanced config: `n`. Use web browser to authenticate: `y`
-5. Sign in with your **@ubu.es** account in the browser window that opens
-6. Choose **`onedrive`** ("OneDrive Personal or Business"), then pick your drive (usually item 0, "OneDrive")
-7. Confirm with `y`, then `q` to quit
-
-Check that it sees the folder (the "Documents" library in your URL is the root of your OneDrive for
-Business):
+The Pi needs permission to push. Use a **deploy key**, an SSH key that only works for this one repo.
+Do this once on the Pi:
 
 ```bash
-rclone lsd onedrive:Raspberry_Rizobox
-rclone copy --update ~/Desktop/sensors onedrive:Raspberry_Rizobox/sensors -v
+ssh-keygen -t ed25519 -C "rizobox-pi" -f ~/.ssh/rizobox_deploy -N ""
+cat ~/.ssh/rizobox_deploy.pub
 ```
 
-If `lsd` shows the folder under a different path, change `sync.remote` in `config.json`.
+1. On GitHub open **SabanM/Rizobox → Settings → Deploy keys → Add deploy key**.
+2. Paste the line printed above, give it a title (e.g. "Rizobox Pi") and tick **Allow write access**.
+3. Back on the Pi:
 
-**If the Pi has no screen**, run `rclone authorize "onedrive"` on a PC with rclone installed, sign in
-there, and paste the token it prints when `rclone config` asks for it on the Pi (answer `n` at step 4).
+```bash
+cat >> ~/.ssh/config <<'CFG'
+Host github.com
+    IdentityFile ~/.ssh/rizobox_deploy
+    IdentitiesOnly yes
+CFG
+ssh -T git@github.com            # answer "yes"; it should greet you with the repo name
+cd ~/App/rizobox-logger
+git remote set-url origin git@github.com:SabanM/Rizobox.git
+git config user.name "Rizobox Pi"
+git config user.email "rizobox-pi@users.noreply.github.com"
+```
 
-**If the sign-in says "Need admin approval"**, the university blocks third-party apps on Microsoft 365.
-Ask UBU IT to approve rclone, or to register an app and give you a client_id/secret for step 3.
+Then press **Save & Sync** in the app. The status line should say "Pushed to GitHub".
+
+Note: while the repository is public, the sensor data is public too. Making it private
+(Settings → General → Danger Zone) doesn't change anything above, because the deploy key also works for pulls.
+
+To sync to OneDrive or another cloud instead, set `"method": "rclone"` in `sync` and configure an rclone
+remote (`rclone config`).
 
 ## 5. Daily use
 
 * The table refreshes every `poll_interval_s` seconds (no saving).
-* **Save & Sync** saves the current reading as one row and uploads.
-* With `auto_save_minutes` > 0 (default 10) the app also saves and syncs on its own while it is open.
-  Set it to 0 to save only when you press the button.
+* **Save & Sync** saves the current reading as one row and pushes to GitHub.
+* With `auto_save_minutes` > 0 (default 10) the app also saves on its own while it is open, and pushes
+  every `sync.auto_sync_minutes` (default 60). Set `auto_save_minutes` to 0 to save only when you press the button.
 * Columns: `timestamp, s1_temp_C, s1_hum_pct, s1_ec_uScm, … s6_ec_uScm`. A blank cell means that value
   could not be read.
 

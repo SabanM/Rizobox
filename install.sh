@@ -4,7 +4,7 @@ set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
 sudo apt-get update
-sudo apt-get install -y python3-tk python3-venv rclone
+sudo apt-get install -y python3-tk python3-venv git
 
 python3 -m venv --system-site-packages "$DIR/.venv"
 "$DIR/.venv/bin/pip" install --upgrade pip
@@ -15,7 +15,7 @@ sudo usermod -aG dialout "$USER"
 
 chmod +x "$DIR/run.sh" "$DIR"/*.py
 [ -f "$DIR/config.json" ] || cp "$DIR/config.default.json" "$DIR/config.json"
-mkdir -p "$HOME/Desktop/sensors/data" "$HOME/.local/share/applications"
+mkdir -p "$DIR/data/sensors" "$HOME/.local/share/applications"
 
 # remove launchers left by the first version
 rm -f "$DIR/rizobox-logger.desktop"
@@ -26,7 +26,7 @@ cat > "$LAUNCHER" <<DESKTOP
 Type=Application
 Version=1.0
 Name=Rizobox Sensors
-Comment=Live soil sensor readings, daily CSV and OneDrive sync
+Comment=Live soil sensor readings, daily CSV pushed to GitHub
 Exec=/bin/bash "$DIR/run.sh"
 Path=$DIR
 Icon=utilities-system-monitor

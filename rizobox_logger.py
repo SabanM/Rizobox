@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rizobox soil sensor logger: live view of 6 sensors, daily CSV, OneDrive sync via rclone."""
+"""Rizobox soil sensor logger: live view of 6 sensors, daily CSV, pushed to GitHub (data/sensors)."""
 import csv
 import datetime as dt
 import os
@@ -20,7 +20,7 @@ CONFIG_PATH = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_CONFIG
 class Logger:
     def __init__(self, cfg):
         self.cfg = cfg
-        self.data_dir = os.path.expanduser(cfg.get("data_dir", "~/Desktop/sensors/data"))
+        self.data_dir = resolve_path(cfg.get("data_dir", "data/sensors"))
         os.makedirs(self.data_dir, exist_ok=True)
 
     def path_for_today(self):
@@ -59,22 +59,75 @@ class Logger:
                 w.writerow([t.strftime("%Y-%m-%d %H:%M:%S"), ch, v1, v2])
 
 
-def run_sync(cfg):
-    """Run rclone to push ~/Desktop/sensors to OneDrive. Returns (ok, message)."""
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+_sync_lock = threading.Lock()
+
+
+def resolve_path(p):
+    """'~/x' -> home, relative paths -> inside the app/repo folder."""
+    p = os.path.expanduser(p)
+    return p if os.path.isabs(p) else os.path.join(APP_DIR, p)
+
+
+def _git(args, timeout=120):
+    return subprocess.run(["git"] + args, cwd=APP_DIR, capture_output=True, text=True, timeout=timeout)
+
+
+def git_sync(cfg):
+    """Commit new CSVs in data_dir and push them to GitHub. Returns (ok, message)."""
+    data_dir = resolve_path(cfg.get("data_dir", "data/sensors"))
+    rel = os.path.relpath(data_dir, APP_DIR)
+    if rel.startswith(".."):
+        return False, "data_dir must be inside the repo folder for git sync"
+    ident = []
+    if _git(["config", "user.email"]).returncode != 0:
+        ident = ["-c", "user.name=Rizobox Pi", "-c", "user.email=rizobox-pi@users.noreply.github.com"]
+    _git(["add", "--", rel])
+    if _git(["diff", "--cached", "--quiet"]).returncode != 0:
+        c = _git(ident + ["commit", "-m", f"Sensor data {dt.datetime.now():%Y-%m-%d %H:%M}", "--", rel])
+        if c.returncode != 0:
+            return False, "git commit failed: " + (c.stderr or c.stdout).strip()[-200:]
+    # bring in code updates first, so the push is never rejected
+    pl = _git(ident + ["pull", "--rebase", "--autostash", "-q"], timeout=180)
+    if pl.returncode != 0:
+        _git(["rebase", "--abort"])
+        return False, "git pull failed: " + pl.stderr.strip()[-200:]
+    ps = _git(["push", "-q"], timeout=180)
+    if ps.returncode != 0:
+        return False, "git push failed (check the Pi's GitHub key, see README): " + ps.stderr.strip()[-160:]
+    return True, "Pushed to GitHub"
+
+
+def rclone_sync(cfg):
+    """Copy the data folder to a cloud remote with rclone. Returns (ok, message)."""
     sync = cfg.get("sync", {})
-    if not sync.get("enabled", True):
-        return False, "Sync disabled in config.json"
     if not shutil.which("rclone"):
         return False, "rclone is not installed (see README)"
-    local = os.path.expanduser(sync.get("local_dir", "~/Desktop/sensors"))
+    local = resolve_path(sync.get("local_dir", cfg.get("data_dir", "data/sensors")))
     cmd = ["rclone"] + list(sync.get("rclone_args", ["copy", "--update"])) + [local, sync["remote"]]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired:
         return False, "rclone timed out"
     if p.returncode == 0:
-        return True, "Synced to OneDrive"
+        return True, "Synced with rclone"
     return False, (p.stderr.strip().splitlines() or ["rclone failed"])[-1]
+
+
+def run_sync(cfg):
+    sync = cfg.get("sync", {})
+    if not sync.get("enabled", True):
+        return False, "Sync disabled in config.json"
+    if not _sync_lock.acquire(blocking=False):
+        return False, "A sync is already running"
+    try:
+        if sync.get("method", "git") == "rclone":
+            return rclone_sync(cfg)
+        return git_sync(cfg)
+    except subprocess.TimeoutExpired:
+        return False, "sync timed out (no network?)"
+    finally:
+        _sync_lock.release()
 
 
 class App(tk.Tk):
@@ -88,6 +141,7 @@ class App(tk.Tk):
         self.q = queue.Queue()
         self.busy_read = False
         self.next_auto = None
+        self.last_auto_sync = None
         self.receiver = None
         if self.cfg["connection"].get("mode") == "host_push":
             hist = self.logger.append_history if self.cfg.get("save_host_history", True) else None
@@ -233,8 +287,14 @@ class App(tk.Tk):
             self.next_auto = dt.datetime.now() + dt.timedelta(minutes=mins)
             path = self.save()
             if path:
-                self.info.set(f"Auto-saved to {os.path.basename(path)} at {dt.datetime.now():%H:%M}. Syncing…")
-                threading.Thread(target=lambda: self.q.put(("sync", run_sync(self.cfg))), daemon=True).start()
+                now = dt.datetime.now()
+                every = float(self.cfg.get("sync", {}).get("auto_sync_minutes", 60))
+                if self.last_auto_sync is None or (now - self.last_auto_sync).total_seconds() >= every * 60 - 5:
+                    self.last_auto_sync = now
+                    self.info.set(f"Auto-saved to {os.path.basename(path)} at {now:%H:%M}. Syncing…")
+                    threading.Thread(target=lambda: self.q.put(("sync", run_sync(self.cfg))), daemon=True).start()
+                else:
+                    self.info.set(f"Auto-saved to {os.path.basename(path)} at {now:%H:%M}")
         self.after(1000, self.auto_tick)
 
     def open_folder(self):
