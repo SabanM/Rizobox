@@ -9,7 +9,7 @@ pushes them to GitHub.
 
 | File | What it is |
 |---|---|
-| `rizobox_logger.py` | The app (Tkinter). Refreshes every 5 s; **Save & Sync** saves one row and uploads |
+| `rizobox_logger.py` | The app (window in `ui/index.html`, shown by Chromium). Refreshes every 5 s; **Save & Sync** saves one row and uploads |
 | `config.json` | Connection settings and which channel/field holds each value. **Edit this** |
 | `host_push.py` | Receives and decodes the data the host pushes over Ethernet |
 | `modbus_scan.py` | Prints the host's raw registers so you can match them to the screen |
@@ -124,12 +124,16 @@ remote (`rclone config`).
 
 ## 5. Daily use
 
-* One card per probe, refreshed every `poll_interval_s` seconds (no saving). The dot next to each
-  sensor shows its state: green **Live**, orange **Check** (the reason is shown under its name),
-  grey **Waiting** (no data from the host yet). The pill at the top right shows the overall state.
-* The layout scales to the window and screen. **F11** toggles fullscreen, **Esc** leaves it.
+* The window is a local web page (`ui/index.html`) that the app opens in a Chromium app window
+  (no tabs or address bar). Closing the window stops the app within about 20 seconds.
+  Set `"fullscreen": true` in `config.json` to open it fullscreen; **F11** toggles it too.
+* Top row: the average, range and today's trend of each value across the probes. Below, one card
+  per probe, refreshed every `poll_interval_s` seconds (no saving). The chip shows its state:
+  green **Live**, orange **Check** (the reason is shown under its name), grey **Waiting**.
 * For the intended look, install the Inter font once: `sudo apt install fonts-inter`
-  (`install.sh` does it). Without it the app uses the default font.
+  (`install.sh` does it).
+* `python3 rizobox_logger.py --no-window` runs the logger without opening a window; open
+  http://127.0.0.1:8765 in any browser on the Pi to see it (`ui_port` in `config.json` changes the port).
 * **Save & Sync** saves the current reading as one row and pushes to GitHub.
 * With `auto_save_minutes` > 0 (default 10) the app also saves on its own while it is open, and pushes
   every `sync.auto_sync_minutes` (default 60). Set `auto_save_minutes` to 0 to save only when you press the button.

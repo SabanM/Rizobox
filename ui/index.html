@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rizobox</title>
+<style>
+:root {
+  --bg: #f2f2f7;
+  --card: rgba(255,255,255,0.86);
+  --card-solid: #ffffff;
+  --text: #1d1d1f;
+  --text2: #6e6e73;
+  --text3: #aeaeb2;
+  --sep: rgba(60,60,67,0.12);
+  --fill: rgba(120,120,128,0.12);
+  --fill-hover: rgba(120,120,128,0.2);
+  --bar: rgba(255,255,255,0.72);
+  --blue: #007aff;
+  --green: #34c759;
+  --orange: #ff9500;
+  --red: #ff3b30;
+  --temp: #ff6b35;
+  --temp2: #ff9f0a;
+  --hum: #0a84ff;
+  --hum2: #5ac8fa;
+  --ec: #af52de;
+  --ec2: #bf5af2;
+  --shadow: 0 1px 1px rgba(0,0,0,0.03), 0 4px 10px rgba(0,0,0,0.04), 0 16px 40px rgba(0,0,0,0.05);
+  --radius: 22px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000; --card: rgba(28,28,30,0.86); --card-solid: #1c1c1e; --text: #f5f5f7;
+    --text2: #98989d; --text3: #636366; --sep: rgba(84,84,88,0.5); --fill: rgba(120,120,128,0.24);
+    --fill-hover: rgba(120,120,128,0.34); --bar: rgba(28,28,30,0.72); --blue: #0a84ff;
+    --shadow: none; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Helvetica Neue", system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01", "tnum";
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.01em;
+  overflow-x: hidden;
+  user-select: none;
+}
+/* soft colour wash behind everything, like a macOS wallpaper seen through glass */
+body::before {
+  content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(40% 35% at 12% 8%, rgba(255,159,10,0.10), transparent 70%),
+    radial-gradient(38% 40% at 88% 12%, rgba(10,132,255,0.10), transparent 70%),
+    radial-gradient(45% 40% at 60% 100%, rgba(175,82,222,0.08), transparent 70%);
+}
+.wrap { max-width: 1680px; margin: 0 auto; padding: clamp(18px, 3vw, 44px) clamp(16px, 3vw, 48px) 120px; }
+
+/* ---------- header ---------- */
+header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--text2); }
+h1 { font-size: clamp(30px, 3.2vw, 44px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; margin-top: 2px; }
+.status {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px 8px 12px; border-radius: 999px;
+  background: var(--card); box-shadow: var(--shadow); font-size: 14px; font-weight: 600; color: var(--text2);
+  backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
+  white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text3); flex: none; position: relative; }
+.status.ok .dot { background: var(--green); }
+.status.ok .dot::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--green); opacity: .35; animation: pulse 2s ease-out infinite; }
+.status.warn .dot { background: var(--orange); }
+.status.err .dot { background: var(--red); }
+.status b { color: var(--text); font-weight: 600; }
+@keyframes pulse { 0% { transform: scale(.6); opacity: .5 } 100% { transform: scale(1.8); opacity: 0 } }
+
+h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: clamp(22px, 3vh, 36px) 0 12px; display: flex; align-items: baseline; gap: 10px; }
+h2 small { font-size: 15px; font-weight: 500; color: var(--text2); letter-spacing: 0; }
+
+/* ---------- cards ---------- */
+.card {
+  background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+  backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);
+}
+.icon { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; color: #fff; }
+.icon svg { width: 18px; height: 18px; }
+.i-temp { background: linear-gradient(180deg, var(--temp2), var(--temp)); }
+.i-hum { background: linear-gradient(180deg, var(--hum2), var(--hum)); }
+.i-ec { background: linear-gradient(180deg, var(--ec2), var(--ec)); }
+.c-temp { color: var(--temp); } .c-hum { color: var(--hum); } .c-ec { color: var(--ec); }
+
+/* summary tiles (Health style) */
+.summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: clamp(18px, 3vh, 30px); }
+.tile { padding: 18px 20px 14px; display: flex; flex-direction: column; min-height: 160px; position: relative; overflow: hidden; }
+.tile .top { display: flex; align-items: center; gap: 10px; }
+.tile .label { font-size: 15px; font-weight: 600; }
+.tile .avg { font-size: 13px; color: var(--text2); margin-left: auto; font-weight: 500; }
+.tile .big { display: flex; align-items: baseline; gap: 5px; margin-top: 12px; }
+.tile .big .v { font-size: clamp(34px, 3vw, 44px); font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.tile .big .u { font-size: 17px; font-weight: 600; color: var(--text2); }
+.tile .range { font-size: 13px; color: var(--text2); margin-top: 6px; font-weight: 500; }
+.tile { container-type: inline-size; }
+.tile > *:not(svg) { position: relative; z-index: 1; }
+.tile svg.spark { position: absolute; right: 0; bottom: 0; width: 55%; height: 62%; }
+@container (max-width: 420px) { .tile svg.spark { width: 100%; height: 38%; opacity: .7; } }
+
+/* sensor cards */
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.sensor { padding: 18px 20px 16px; container-type: inline-size; transition: opacity .3s; }
+.sensor .head { display: flex; align-items: center; gap: 12px; }
+.sensor .name { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+.sensor .sub { font-size: 13px; color: var(--text2); margin-top: 1px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sensor .sub.warn { color: var(--orange); }
+.chip { margin-left: auto; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.chip.ok { color: #248a3d; background: rgba(52,199,89,0.14); }
+.chip.warn { color: #c93400; background: rgba(255,149,0,0.16); }
+.chip.idle { color: var(--text2); background: var(--fill); }
+@media (prefers-color-scheme: dark) { .chip.ok { color: #30d158 } .chip.warn { color: #ff9f0a } }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; border-top: 1px solid var(--sep); }
+.metric { padding: 14px 0 0; }
+.metric + .metric { padding-left: 16px; border-left: 1px solid var(--sep); }
+.metric .ml { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.metric .ml svg { width: 14px; height: 14px; }
+.metric .mv { display: flex; align-items: baseline; gap: 3px; margin-top: 6px; white-space: nowrap; }
+.metric .mv .v { font-size: clamp(26px, 2.2vw, 34px); font-weight: 700; letter-spacing: -0.03em; line-height: 1; transition: color .3s; }
+.metric .mv .u { font-size: 14px; font-weight: 600; color: var(--text2); }
+.metric svg.spark { display: block; width: 100%; height: 30px; margin-top: 10px; }
+.sensor.dim .metric .v, .v.none { color: var(--text3); font-weight: 500; }
+html { scrollbar-width: none; } ::-webkit-scrollbar { display: none; }
+/* narrow cards: stack metrics as rows */
+@container (max-width: 380px) {
+  .metrics { grid-template-columns: 1fr; border-top: 0; margin-top: 10px; }
+  .metric { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--sep); }
+  .metric + .metric { padding-left: 0; border-left: 0; }
+  .metric .mv { margin-top: 0; }
+  .metric .mv .v { font-size: 24px; }
+  .metric svg.spark { display: none; }
+}
+
+/* ---------- floating toolbar ---------- */
+.toolbar {
+  position: fixed; left: 50%; bottom: clamp(12px, 2.4vh, 24px); transform: translateX(-50%);
+  width: min(920px, calc(100% - 32px)); display: flex; align-items: center; gap: 14px;
+  padding: 10px 10px 10px 18px; border-radius: 22px; background: var(--bar);
+  backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 0 0 0.5px rgba(0,0,0,0.08), 0 10px 40px rgba(0,0,0,0.12);
+}
+.toolbar .info { flex: 1; min-width: 0; }
+.toolbar .l1 { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 7px; }
+.toolbar .l1 .sd { width: 7px; height: 7px; border-radius: 50%; background: var(--text3); flex: none; }
+.toolbar .l1.ok .sd { background: var(--green); } .toolbar .l1.warn .sd { background: var(--orange); }
+.toolbar .l1.err .sd { background: var(--red); } .toolbar .l1.busy .sd { background: var(--blue); }
+.toolbar .l2 { font-size: 13px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar .ring { width: 26px; height: 26px; flex: none; }
+button {
+  font: inherit; font-size: 15px; font-weight: 600; border: 0; border-radius: 14px; padding: 0 20px; height: 44px;
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; letter-spacing: -0.01em;
+  transition: transform .12s ease, background-color .2s, opacity .2s;
+}
+button:active { transform: scale(0.97); }
+button svg { width: 18px; height: 18px; }
+.btn-2 { background: var(--fill); color: var(--blue); }
+.btn-2:hover { background: var(--fill-hover); }
+.btn-1 { background: var(--blue); color: #fff; box-shadow: 0 4px 14px rgba(0,122,255,0.3); }
+.btn-1:hover { filter: brightness(1.06); }
+.btn-1:disabled { opacity: .55; cursor: default; transform: none; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg) } }
+
+/* toast */
+.toast {
+  position: fixed; top: 18px; left: 50%; transform: translate(-50%, -140%); transition: transform .45s cubic-bezier(.2,.9,.3,1.2);
+  background: var(--bar); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 0 0 0.5px rgba(0,0,0,0.08), 0 10px 40px rgba(0,0,0,0.14); border-radius: 999px;
+  padding: 11px 20px 11px 14px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; z-index: 10;
+  visibility: hidden;
+}
+.toast.show { transform: translate(-50%, 0); visibility: visible; }
+.toast .ti { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--green); }
+.toast.err .ti { background: var(--red); } .toast.warn .ti { background: var(--orange); }
+.toast .ti svg { width: 13px; height: 13px; }
+
+/* responsive */
+@media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .summary { grid-template-columns: 1fr; } .tile { min-height: 120px; }
+  .grid { grid-template-columns: 1fr; }
+  .toolbar .l2 { display: none; } button { padding: 0 14px; } .btn-2 span { display: none; }
+}
+@media (max-height: 600px) { .tile { min-height: 110px; } .tile .big .v { font-size: 30px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow" id="date"></div>
+      <h1>Soil Sensors</h1>
+    </div>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting…</span></div>
+  </header>
+
+  <section class="summary" id="summary"></section>
+
+  <h2>Probes <small id="probeCount"></small></h2>
+  <section class="grid" id="grid"></section>
+</div>
+
+<div class="toolbar">
+  <svg class="ring" viewBox="0 0 26 26" id="ring" aria-hidden="true">
+    <circle cx="13" cy="13" r="10.5" fill="none" stroke="var(--fill)" stroke-width="3"/>
+    <circle id="ringArc" cx="13" cy="13" r="10.5" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"
+            stroke-dasharray="66" stroke-dashoffset="66" transform="rotate(-90 13 13)" style="transition: stroke-dashoffset 1s linear"/>
+  </svg>
+  <div class="info">
+    <div class="l1" id="saved"><span class="sd"></span><span id="savedText">Nothing saved yet</span></div>
+    <div class="l2" id="next"></div>
+  </div>
+  <button class="btn-2" id="openBtn" title="Open data folder">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h3.6c.6 0 1.2.25 1.6.7L12 6h6.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/></svg>
+    <span>Open Folder</span>
+  </button>
+  <button class="btn-1" id="saveBtn">
+    <svg id="saveIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M5 14v3.5A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5V14"/></svg>
+    <span id="saveLabel">Save &amp; Sync</span>
+  </button>
+</div>
+
+<div class="toast" id="toast"><span class="ti" id="toastIcon"></span><span id="toastText"></span></div>
+
+<script>
+const ICONS = {
+  temp: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a3 3 0 0 0-3 3v8.3a5 5 0 1 0 6 0V5a3 3 0 0 0-3-3Zm0 18a3 3 0 0 1-1.5-5.6l.5-.3V5a1 1 0 1 1 2 0v9.1l.5.3A3 3 0 0 1 12 20Z"/><circle cx="12" cy="17" r="1.8"/><rect x="11.2" y="8" width="1.6" height="8" rx=".8"/></svg>',
+  hum: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5c-.3 0-.6.15-.8.4C9.3 5.3 5.5 10.4 5.5 14.5a6.5 6.5 0 0 0 13 0c0-4.1-3.8-9.2-5.7-11.6a1 1 0 0 0-.8-.4Z"/></svg>',
+  ec: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2 5 13.5h5.5L9.5 22 19 9.8h-5.6L13.5 2Z"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  bang: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M12 6v8M12 18.5v.01"/></svg>',
+};
+const METRICS = [
+  { k: "temp", label: "Temperature", unit: "°C", d: 1, color: "var(--temp)" },
+  { k: "hum", label: "Moisture", unit: "%", d: 1, color: "var(--hum)" },
+  { k: "ec", label: "Conductivity", unit: "µS/cm", d: 0, color: "var(--ec)" },
+];
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : Number(v).toFixed(d);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
+
+$("date").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+function spark(values, color, id, filled = true) {
+  const pts = values.map((v, i) => [i, v]).filter((p) => p[1] !== null && p[1] !== undefined);
+  if (pts.length < 2) return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"></svg>`;
+  const ys = pts.map((p) => p[1]);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const n = values.length - 1 || 1;
+  const X = (i) => (i / n) * 100, Y = (v) => 27 - ((v - lo) / (hi - lo)) * 22;
+  let d = `M${X(pts[0][0]).toFixed(2)},${Y(pts[0][1]).toFixed(2)}`;
+  for (let j = 1; j < pts.length; j++) {
+    const [x0, y0] = [X(pts[j - 1][0]), Y(pts[j - 1][1])], [x1, y1] = [X(pts[j][0]), Y(pts[j][1])];
+    const cx = (x0 + x1) / 2;
+    d += ` C${cx.toFixed(2)},${y0.toFixed(2)} ${cx.toFixed(2)},${y1.toFixed(2)} ${x1.toFixed(2)},${y1.toFixed(2)}`;
+  }
+  const last = pts[pts.length - 1];
+  const area = `${d} L${X(last[0]).toFixed(2)},30 L${X(pts[0][0]).toFixed(2)},30 Z`;
+  return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none">
+    <defs><linearGradient id="g${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    ${filled ? `<path d="${area}" fill="url(#g${id})"/>` : ""}
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function mean(a) { const v = a.filter((x) => x !== null && x !== undefined); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; }
+
+function renderSummary(s) {
+  const live = s.sensors.filter((x) => !x.error);
+  $("summary").innerHTML = METRICS.map((m) => {
+    const vals = live.map((x) => x[m.k]).filter((v) => v !== null && v !== undefined);
+    const avg = mean(vals);
+    const lo = vals.length ? Math.min(...vals) : null, hi = vals.length ? Math.max(...vals) : null;
+    const hist = s.history[m.k] || [];
+    const avgSeries = (s.history.t || []).map((_, i) => mean(hist.map((ser) => ser[i])));
+    return `<div class="card tile">
+      <div class="top"><span class="icon i-${m.k}">${ICONS[m.k]}</span><span class="label c-${m.k}">${m.label}</span><span class="avg">Average</span></div>
+      <div class="big"><span class="v ${avg === null ? "none" : ""}">${fmt(avg, m.d)}</span><span class="u">${m.unit}</span></div>
+      <div class="range">${vals.length ? `Range ${fmt(lo, m.d)} – ${fmt(hi, m.d)} ${m.unit}` : "No readings yet"}</div>
+      ${spark(avgSeries, m.color, "s" + m.k)}
+    </div>`;
+  }).join("");
+}
+
+function renderGrid(s) {
+  $("probeCount").textContent = `${s.sensors.length} sensors`;
+  $("grid").innerHTML = s.sensors.map((x, i) => {
+    const none = METRICS.every((m) => x[m.k] === null || x[m.k] === undefined);
+    let chip = "ok", chipText = "Live";
+    if (s.error || !s.updated) { chip = "idle"; chipText = "Waiting"; }
+    else if (x.error) { chip = "warn"; chipText = "Check"; }
+    else if (none) { chip = "idle"; chipText = "No data"; }
+    const ch = x.channels.length ? `Channel${x.channels.length > 1 ? "s" : ""} ${x.channels.join(" & ")}` : "Soil probe";
+    const sub = x.error && chip === "warn" ? `<div class="sub warn">${esc(cap(x.error))}</div>` : `<div class="sub">${ch}</div>`;
+    return `<div class="card sensor ${chip !== "ok" ? "dim" : ""}">
+      <div class="head"><div style="min-width:0"><div class="name">${esc(x.name)}</div>${sub}</div><span class="chip ${chip}">${chipText}</span></div>
+      <div class="metrics">${METRICS.map((m) => `
+        <div class="metric">
+          <div class="ml c-${m.k}">${ICONS[m.k]}${m.label}</div>
+          <div class="mv"><span class="v ${x[m.k] === null || x[m.k] === undefined ? "none" : ""}">${fmt(x[m.k], m.d)}</span><span class="u">${m.unit}</span></div>
+          ${spark((s.history[m.k] || [])[i] || [], m.color, `c${i}${m.k}`, false)}
+        </div>`).join("")}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+let lastSaved = null, first = true;
+function toast(text, level) {
+  const t = $("toast");
+  t.className = "toast " + level;
+  $("toastIcon").innerHTML = level === "ok" ? ICONS.check : ICONS.bang;
+  $("toastText").textContent = text;
+  requestAnimationFrame(() => t.classList.add("show"));
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 3800);
+}
+
+function renderBar(s) {
+  const sv = s.saved;
+  $("saved").className = "l1 " + sv.level;
+  $("savedText").textContent = sv.at ? `${sv.text} · ${sv.at}` : sv.text;
+  const key = JSON.stringify(sv);
+  if (!first && key !== lastSaved && sv.at && sv.level !== "idle" && sv.level !== "busy") toast(sv.text, sv.level);
+  lastSaved = key;
+  if (s.next_auto_s !== null) {
+    const m = Math.floor(s.next_auto_s / 60), sec = String(s.next_auto_s % 60).padStart(2, "0");
+    $("next").textContent = `Next auto-save in ${m}:${sec} · ${s.data_dir}`;
+    const total = s.auto_minutes * 60 || 1;
+    $("ringArc").style.strokeDashoffset = (66 * s.next_auto_s / total).toFixed(1);
+    $("ring").style.display = "";
+  } else {
+    $("next").textContent = `Saves when you press Save & Sync · ${s.data_dir}`;
+    $("ring").style.display = "none";
+  }
+  const b = $("saveBtn");
+  b.disabled = s.syncing;
+  $("saveLabel").textContent = s.syncing ? "Syncing…" : "Save & Sync";
+  $("saveIcon").classList.toggle("spin", s.syncing);
+}
+
+function renderStatus(s) {
+  const st = $("status");
+  const warn = s.sensors.filter((x) => x.error);
+  if (s.error) {
+    st.className = "status " + (/waiting/i.test(s.error) ? "idle" : "err");
+    $("statusText").textContent = cap(s.error);
+  } else if (warn.length) {
+    st.className = "status warn";
+    $("statusText").innerHTML = `<b>${warn.length} sensor${warn.length > 1 ? "s need" : " needs"} attention</b> · Updated ${s.updated}`;
+  } else if (s.updated) {
+    st.className = "status ok";
+    $("statusText").innerHTML = `<b>Live</b> · Updated ${s.updated}`;
+  }
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    const s = await r.json();
+    renderStatus(s); renderSummary(s); renderGrid(s); renderBar(s);
+    first = false;
+  } catch (e) {
+    $("status").className = "status err";
+    $("statusText").textContent = "The logger stopped. Start Rizobox again.";
+  }
+}
+
+$("saveBtn").onclick = async () => {
+  $("saveBtn").disabled = true;
+  try { await fetch("/api/save", { method: "POST" }); } catch (e) {}
+  refresh();
+};
+$("openBtn").onclick = () => fetch("/api/open-folder", { method: "POST" }).catch(() => {});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F11") { e.preventDefault(); document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+});
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

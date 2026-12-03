@@ -5,8 +5,10 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 
 sudo apt-get update
 sudo apt-get install -y python3-tk python3-venv git
-# clean, Apple-like typeface for the app (falls back to the default font if missing)
+# the app window is shown by Chromium (preinstalled on Raspberry Pi OS) in the Inter typeface
 sudo apt-get install -y fonts-inter || true
+command -v chromium >/dev/null || command -v chromium-browser >/dev/null || \
+    sudo apt-get install -y chromium || sudo apt-get install -y chromium-browser || true
 
 python3 -m venv --system-site-packages "$DIR/.venv"
 "$DIR/.venv/bin/pip" install --upgrade pip
