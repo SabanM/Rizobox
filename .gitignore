@@ -1,0 +1,8 @@
+# local settings and runtime files (kept out of git so `git pull` never overwrites them)
+config.json
+.venv/
+__pycache__/
+*.pyc
+app.log
+host_capture.log
+raw_frames.log

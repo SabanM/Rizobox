@@ -1,0 +1,57 @@
+{
+  "_comment": "Edit this file to match your host. Run modbus_scan.py first to confirm the register numbers.",
+
+  "connection": {
+    "mode": "rtu",
+    "port": "/dev/ttyUSB0",
+    "baudrate": 9600,
+    "parity": "N",
+    "stopbits": 1,
+    "bytesize": 8,
+    "tcp_host": "192.168.1.100",
+    "tcp_port": 502,
+    "slave_id": 1,
+    "timeout_s": 1.0,
+    "function": "holding"
+  },
+
+  "poll_interval_s": 5,
+  "auto_save_minutes": 10,
+
+  "data_dir": "~/Desktop/sensors/data",
+  "sync": {
+    "enabled": true,
+    "local_dir": "~/Desktop/sensors",
+    "remote": "onedrive:Raspberry_Rizobox/sensors",
+    "rclone_args": ["copy", "--update", "--transfers", "2"]
+  },
+
+  "_mapping_help": "Each value is read from one 16-bit register. value = raw * scale (raw is treated as signed if signed=true). slave_id per sensor is optional and overrides connection.slave_id (use it when reading sensors directly instead of through the host).",
+
+  "sensors": [
+    {"name": "Sensor 1", "channel": 1,
+     "hum":  {"register": 0,  "scale": 0.1, "signed": false},
+     "temp": {"register": 1,  "scale": 0.1, "signed": true},
+     "ec":   {"register": 2,  "scale": 1.0, "signed": false}},
+    {"name": "Sensor 2", "channel": 3,
+     "hum":  {"register": 4,  "scale": 0.1, "signed": false},
+     "temp": {"register": 5,  "scale": 0.1, "signed": true},
+     "ec":   {"register": 6,  "scale": 1.0, "signed": false}},
+    {"name": "Sensor 3", "channel": 5,
+     "hum":  {"register": 8,  "scale": 0.1, "signed": false},
+     "temp": {"register": 9,  "scale": 0.1, "signed": true},
+     "ec":   {"register": 10, "scale": 1.0, "signed": false}},
+    {"name": "Sensor 4", "channel": 7,
+     "hum":  {"register": 12, "scale": 0.1, "signed": false},
+     "temp": {"register": 13, "scale": 0.1, "signed": true},
+     "ec":   {"register": 14, "scale": 1.0, "signed": false}},
+    {"name": "Sensor 5", "channel": 9,
+     "hum":  {"register": 16, "scale": 0.1, "signed": false},
+     "temp": {"register": 17, "scale": 0.1, "signed": true},
+     "ec":   {"register": 18, "scale": 1.0, "signed": false}},
+    {"name": "Sensor 6", "channel": 11,
+     "hum":  {"register": 20, "scale": 0.1, "signed": false},
+     "temp": {"register": 21, "scale": 0.1, "signed": true},
+     "ec":   {"register": 22, "scale": 1.0, "signed": false}}
+  ]
+}

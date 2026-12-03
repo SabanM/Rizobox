@@ -1,0 +1,145 @@
+{
+  "_comment": "Host pushes its data to this Pi over Ethernet (the Pi must have address 192.168.0.30, see README). Each host channel carries two values: field 1 and field 2. Probe k uses channels 2k-1 (field1 = temperature x0.1, field2 = moisture x0.1) and 2k (EC, not yet confirmed: check with a probe in wet soil).",
+  "connection": {
+    "mode": "host_push",
+    "listen_port": 2404
+  },
+  "poll_interval_s": 5,
+  "auto_save_minutes": 10,
+  "stale_after_s": 600,
+  "data_dir": "~/Desktop/sensors/data",
+  "save_host_history": true,
+  "sync": {
+    "enabled": true,
+    "local_dir": "~/Desktop/sensors",
+    "remote": "onedrive:Raspberry_Rizobox/sensors",
+    "rclone_args": [
+      "copy",
+      "--update",
+      "--transfers",
+      "2"
+    ]
+  },
+  "sensors": [
+    {
+      "name": "Sensor 1",
+      "channel": 1,
+      "temp": {
+        "channel": 1,
+        "field": 1,
+        "scale": 0.1,
+        "signed": true
+      },
+      "hum": {
+        "channel": 1,
+        "field": 2,
+        "scale": 0.1
+      },
+      "ec": {
+        "channel": 2,
+        "field": 1,
+        "scale": 1.0
+      }
+    },
+    {
+      "name": "Sensor 2",
+      "channel": 3,
+      "temp": {
+        "channel": 3,
+        "field": 1,
+        "scale": 0.1,
+        "signed": true
+      },
+      "hum": {
+        "channel": 3,
+        "field": 2,
+        "scale": 0.1
+      },
+      "ec": {
+        "channel": 4,
+        "field": 1,
+        "scale": 1.0
+      }
+    },
+    {
+      "name": "Sensor 3",
+      "channel": 5,
+      "temp": {
+        "channel": 5,
+        "field": 1,
+        "scale": 0.1,
+        "signed": true
+      },
+      "hum": {
+        "channel": 5,
+        "field": 2,
+        "scale": 0.1
+      },
+      "ec": {
+        "channel": 6,
+        "field": 1,
+        "scale": 1.0
+      }
+    },
+    {
+      "name": "Sensor 4",
+      "channel": 7,
+      "temp": {
+        "channel": 7,
+        "field": 1,
+        "scale": 0.1,
+        "signed": true
+      },
+      "hum": {
+        "channel": 7,
+        "field": 2,
+        "scale": 0.1
+      },
+      "ec": {
+        "channel": 8,
+        "field": 1,
+        "scale": 1.0
+      }
+    },
+    {
+      "name": "Sensor 5",
+      "channel": 9,
+      "temp": {
+        "channel": 9,
+        "field": 1,
+        "scale": 0.1,
+        "signed": true
+      },
+      "hum": {
+        "channel": 9,
+        "field": 2,
+        "scale": 0.1
+      },
+      "ec": {
+        "channel": 10,
+        "field": 1,
+        "scale": 1.0
+      }
+    },
+    {
+      "name": "Sensor 6",
+      "channel": 11,
+      "temp": {
+        "channel": 11,
+        "field": 1,
+        "scale": 0.1,
+        "signed": true
+      },
+      "hum": {
+        "channel": 11,
+        "field": 2,
+        "scale": 0.1
+      },
+      "ec": {
+        "channel": 12,
+        "field": 1,
+        "scale": 1.0
+      }
+    }
+  ]
+}

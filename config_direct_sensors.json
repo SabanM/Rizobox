@@ -1,0 +1,18 @@
+{
+  "_comment": "ALTERNATIVE: use only if the Pi's RS-485 adapter is wired straight to the sensors' bus (host disconnected). Each Renke soil probe needs a unique address 1..6. Registers: 0=moisture x0.1 %, 1=temperature x0.1 C, 2=EC uS/cm.",
+  "connection": {"mode": "rtu", "port": "/dev/ttyUSB0", "baudrate": 9600, "parity": "N", "stopbits": 1, "bytesize": 8,
+                 "tcp_host": "", "tcp_port": 502, "slave_id": 1, "timeout_s": 1.0, "function": "holding"},
+  "poll_interval_s": 5,
+  "auto_save_minutes": 10,
+  "data_dir": "~/Desktop/sensors/data",
+  "sync": {"enabled": true, "local_dir": "~/Desktop/sensors", "remote": "onedrive:Raspberry_Rizobox/sensors",
+           "rclone_args": ["copy", "--update", "--transfers", "2"]},
+  "sensors": [
+    {"name": "Sensor 1", "slave_id": 1, "hum": {"register": 0, "scale": 0.1}, "temp": {"register": 1, "scale": 0.1, "signed": true}, "ec": {"register": 2, "scale": 1.0}},
+    {"name": "Sensor 2", "slave_id": 2, "hum": {"register": 0, "scale": 0.1}, "temp": {"register": 1, "scale": 0.1, "signed": true}, "ec": {"register": 2, "scale": 1.0}},
+    {"name": "Sensor 3", "slave_id": 3, "hum": {"register": 0, "scale": 0.1}, "temp": {"register": 1, "scale": 0.1, "signed": true}, "ec": {"register": 2, "scale": 1.0}},
+    {"name": "Sensor 4", "slave_id": 4, "hum": {"register": 0, "scale": 0.1}, "temp": {"register": 1, "scale": 0.1, "signed": true}, "ec": {"register": 2, "scale": 1.0}},
+    {"name": "Sensor 5", "slave_id": 5, "hum": {"register": 0, "scale": 0.1}, "temp": {"register": 1, "scale": 0.1, "signed": true}, "ec": {"register": 2, "scale": 1.0}},
+    {"name": "Sensor 6", "slave_id": 6, "hum": {"register": 0, "scale": 0.1}, "temp": {"register": 1, "scale": 0.1, "signed": true}, "ec": {"register": 2, "scale": 1.0}}
+  ]
+}
