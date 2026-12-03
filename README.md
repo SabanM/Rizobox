@@ -124,7 +124,12 @@ remote (`rclone config`).
 
 ## 5. Daily use
 
-* The table refreshes every `poll_interval_s` seconds (no saving).
+* One card per probe, refreshed every `poll_interval_s` seconds (no saving). The dot next to each
+  sensor shows its state: green **Live**, orange **Check** (the reason is shown under its name),
+  grey **Waiting** (no data from the host yet). The pill at the top right shows the overall state.
+* The layout scales to the window and screen. **F11** toggles fullscreen, **Esc** leaves it.
+* For the intended look, install the Inter font once: `sudo apt install fonts-inter`
+  (`install.sh` does it). Without it the app uses the default font.
 * **Save & Sync** saves the current reading as one row and pushes to GitHub.
 * With `auto_save_minutes` > 0 (default 10) the app also saves on its own while it is open, and pushes
   every `sync.auto_sync_minutes` (default 60). Set `auto_save_minutes` to 0 to save only when you press the button.

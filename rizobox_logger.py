@@ -9,7 +9,7 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox
+import tkinter.font as tkfont
 
 from modbus_io import load_config, make_client, read_all_sensors, DEFAULT_CONFIG
 from host_push import HostReceiver, readings_from_channels
@@ -130,10 +130,230 @@ def run_sync(cfg):
         _sync_lock.release()
 
 
+# ---------- look & feel (Apple-style light theme) ----------
+C = {
+    "bg": "#F2F2F7",        # grouped background
+    "card": "#FFFFFF",
+    "text": "#1C1C1E",
+    "text2": "#8E8E93",     # secondary label
+    "sep": "#E5E5EA",
+    "fill": "#E9E9EE",      # secondary button / track
+    "blue": "#007AFF",
+    "blue_hi": "#0063D1",
+    "green": "#34C759",
+    "orange": "#FF9500",
+    "red": "#FF3B30",
+    "temp": "#FF9500",
+    "hum": "#32ADE6",
+    "ec": "#AF52DE",
+}
+TINT = {"ok": ("#E3F7E8", "#248A3D"), "warn": ("#FFF1DC", "#C25E00"), "err": ("#FFE5E3", "#D70015"),
+        "idle": ("#E9E9EE", "#636366")}
+DOT = {"ok": C["green"], "warn": C["orange"], "err": C["red"], "idle": C["text2"]}
+METRICS = [("temp", "Temperature", "°C", "{:.1f}"),
+           ("hum", "Moisture", "%", "{:.1f}"),
+           ("ec", "Conductivity", "µS/cm", "{:.0f}")]
+
+
+def pick_font(root):
+    have = set(tkfont.families(root))
+    for f in ("SF Pro Display", "SF Pro Text", "Inter", "Inter Display", "Noto Sans", "Piboto",
+              "Roboto", "Cantarell", "DejaVu Sans"):
+        if f in have:
+            return f
+    return "TkDefaultFont"
+
+
+def round_rect(cv, x1, y1, x2, y2, r, **kw):
+    r = max(0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
+    pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
+           x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+    return cv.create_polygon(pts, smooth=True, splinesteps=24, **kw)
+
+
+class Card(tk.Canvas):
+    """White rounded card; put widgets in .body."""
+
+    def __init__(self, master, radius=18, pad=20, color=None, **kw):
+        super().__init__(master, bg=master["bg"], highlightthickness=0, bd=0, **kw)
+        self.radius, self.pad, self.color = radius, pad, color or C["card"]
+        self.body = tk.Frame(self, bg=self.color)
+        self._win = self.create_window(pad, pad, window=self.body, anchor="nw")
+        self.bind("<Configure>", self._redraw)
+        self.body.bind("<Configure>", self._fit)
+
+    def set_pad(self, pad):
+        if pad != self.pad:
+            self.pad = pad
+            self.coords(self._win, pad, pad)
+            self.itemconfigure(self._win, width=max(1, self.winfo_width() - 2 * pad))
+            self._fit()
+
+    def _fit(self, _e=None):
+        h = self.body.winfo_reqheight() + 2 * self.pad
+        if int(self["height"]) != h:
+            self.configure(height=h)
+
+    def _redraw(self, e):
+        self.delete("bg")
+        # soft shadow, then the card
+        round_rect(self, 1, 2, e.width - 1, e.height - 1, self.radius, fill="#E6E6EB", outline="", tags="bg")
+        round_rect(self, 0, 0, e.width - 1, e.height - 3, self.radius, fill=self.color, outline="", tags="bg")
+        self.tag_lower("bg")
+        self.itemconfigure(self._win, width=max(1, e.width - 2 * self.pad))
+
+
+class PillButton(tk.Canvas):
+    def __init__(self, master, text, command, font, primary=True, width=None, height=44):
+        super().__init__(master, bg=master["bg"], highlightthickness=0, bd=0, height=height, cursor="hand2")
+        self.text, self.command, self.font, self.primary = text, command, font, primary
+        self.enabled, self.hover, self.down = True, False, False
+        self.base_w, self.base_h = width or tkfont.Font(font=font).measure(text) + 2 * 26, height
+        self.h = height
+        self.configure(width=self.base_w)
+        for ev, fn in (("<Enter>", lambda e: self._set(hover=True)), ("<Leave>", lambda e: self._set(hover=False, down=False)),
+                       ("<ButtonPress-1>", lambda e: self._set(down=True)), ("<ButtonRelease-1>", self._release)):
+            self.bind(ev, fn)
+        self.bind("<Configure>", lambda e: self._draw())
+
+    def _set(self, **kw):
+        for k, v in kw.items():
+            setattr(self, k, v)
+        self._draw()
+
+    def _release(self, e):
+        fire = self.down and self.enabled and 0 <= e.x <= self.winfo_width() and 0 <= e.y <= self.winfo_height()
+        self._set(down=False)
+        if fire:
+            self.command()
+
+    def rescale(self, s):
+        self.h = max(28, round(self.base_h * s))
+        self.configure(width=round(self.base_w * s), height=self.h)
+        self._draw()
+
+    def set_enabled(self, on, text=None):
+        self.enabled = on
+        if text:
+            self.text = text
+        self.configure(cursor="hand2" if on else "arrow")
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w, h = self.winfo_width(), self.h
+        if self.primary:
+            bg = C["blue_hi"] if (self.down or self.hover) and self.enabled else C["blue"]
+            fg = "#FFFFFF"
+            if not self.enabled:
+                bg, fg = "#B8D6FF", "#FFFFFF"
+        else:
+            bg = "#DCDCE1" if (self.down or self.hover) and self.enabled else C["fill"]
+            fg = C["blue"] if self.enabled else C["text2"]
+        round_rect(self, 0, 0, w - 1, h - 1, h / 2, fill=bg, outline="")
+        self.create_text(w / 2, h / 2, text=self.text, fill=fg, font=self.font)
+
+
+class StatusPill(tk.Canvas):
+    def __init__(self, master, font):
+        super().__init__(master, bg=master["bg"], highlightthickness=0, bd=0, height=32)
+        self.font = font
+        self.set("idle", "Connecting…")
+
+    def redraw(self):
+        self.set(*self._last)
+
+    def set(self, state, text):
+        self._last = (state, text)
+        if len(text) > 70:
+            text = text[:69] + "…"
+        tint, fg = TINT[state]
+        h = self.font.metrics("linespace") + 14
+        w = self.font.measure(text) + h + 18
+        self.configure(width=w, height=h)
+        self.delete("all")
+        round_rect(self, 0, 0, w - 1, h - 1, h / 2, fill=tint, outline="")
+        r, cy = 5, h / 2
+        self.create_oval(h / 2 - r, cy - r, h / 2 + r, cy + r, fill=DOT[state], outline="")
+        self.create_text(h / 2 + 10, cy, text=text, anchor="w", fill=fg, font=self.font)
+
+
+class SensorCard(Card):
+    def __init__(self, master, name, subtitle, fonts):
+        super().__init__(master, radius=20, pad=20)
+        b = self.body
+        top = tk.Frame(b, bg=C["card"])
+        top.pack(fill="x")
+        tk.Label(top, text=name, font=fonts["title"], bg=C["card"], fg=C["text"]).pack(side="left")
+        self.badge = tk.Label(top, text="", font=fonts["small_b"], bg=C["card"], fg=C["text2"])
+        self.badge.pack(side="right")
+        self.dot = tk.Canvas(top, width=10, height=10, bg=C["card"], highlightthickness=0)
+        self.dot.pack(side="right", padx=(0, 6))
+        self._dot = self.dot.create_oval(1, 1, 9, 9, fill=C["text2"], outline="")
+        self.subtitle = subtitle
+        self.sub = tk.Label(b, text=subtitle, font=fonts["small"], bg=C["card"], fg=C["text2"], anchor="w")
+        self.sub.pack(fill="x", pady=(2, 0))
+        self.sep = tk.Frame(b, bg=C["sep"], height=1)
+        self.sep.pack(fill="x", pady=(14, 4))
+        self.rows = []
+
+        self.vals = {}
+        for n, (key, label, unit, _f) in enumerate(METRICS):
+            if n:
+                tk.Frame(b, bg=C["sep"], height=1).pack(fill="x", padx=(18, 0))
+            row = tk.Frame(b, bg=C["card"])
+            row.pack(fill="x", pady=(6, 6) if n < 2 else (6, 0))
+            self.rows.append(row)
+            d = tk.Canvas(row, width=10, height=10, bg=C["card"], highlightthickness=0)
+            d.create_oval(0, 0, 9, 9, fill=C[key], outline="")
+            d.pack(side="left", padx=(0, 8))
+            tk.Label(row, text=label, font=fonts["label"], bg=C["card"], fg=C["text"]).pack(side="left")
+            tk.Label(row, text=unit, font=fonts["unit"], bg=C["card"], fg=C["text2"], width=6,
+                     anchor="w").pack(side="right", padx=(4, 0))
+            v = tk.Label(row, text="–", font=fonts["value"], bg=C["card"], fg=C["text"])
+            v.pack(side="right")
+            self.vals[key] = v
+
+    def rescale(self, s):
+        self.set_pad(max(10, round(20 * s)))
+        self.sep.pack_configure(pady=(round(14 * s), round(4 * s)))
+        p = max(2, round(6 * s))
+        for n, row in enumerate(self.rows):
+            row.pack_configure(pady=(p, p) if n < 2 else (p, 0))
+
+    def update_reading(self, r):
+        err = r.get("error")
+        for key, _l, _u, fmt in METRICS:
+            v = r.get(key)
+            try:
+                txt = "–" if v is None else fmt.format(v)
+            except (TypeError, ValueError):
+                txt = str(v)
+            self.vals[key].configure(text=txt, fg=C["text2"] if err or v is None else C["text"])
+        if err:
+            state, badge = "warn", "Check"
+            note = err if len(err) <= 44 else err[:43] + "…"
+        elif all(r.get(k) is None for k, *_ in METRICS):
+            state, badge, note = "idle", "No data", "no values received"
+        else:
+            state, badge, note = "ok", "Live", ""
+        self.dot.itemconfigure(self._dot, fill=DOT[state])
+        self.badge.configure(text=badge, fg=TINT[state][1])
+        self.sub.configure(text=self.subtitle + (f"  ·  {note}" if note else ""),
+                           fg=TINT["warn"][1] if err else C["text2"])
+
+    def set_waiting(self):
+        self.dot.itemconfigure(self._dot, fill=DOT["idle"])
+        self.badge.configure(text="Waiting", fg=TINT["idle"][1])
+        self.sub.configure(text=self.subtitle, fg=C["text2"])
+        for v in self.vals.values():
+            v.configure(fg=C["text2"])
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Rizobox soil sensors")
+        self.title("Rizobox")
         self.cfg = load_config(CONFIG_PATH)
         self.logger = Logger(self.cfg)
         self.client = None
@@ -161,41 +381,122 @@ class App(tk.Tk):
 
     # ---------- UI ----------
     def _build_ui(self):
-        style = ttk.Style(self)
-        style.configure("Big.TLabel", font=("DejaVu Sans", 16))
-        style.configure("Head.TLabel", font=("DejaVu Sans", 13, "bold"))
-        style.configure("Big.TButton", font=("DejaVu Sans", 14, "bold"), padding=10)
+        fam = pick_font(self)
+        # base sizes at a 1240x800 window; everything scales with the window (see _rescale)
+        self.font_base = {
+            "large": (28, "bold"), "sub": (12, "normal"), "title": (16, "bold"),
+            "value": (20, "bold"), "unit": (12, "normal"), "label": (13, "normal"),
+            "small": (11, "normal"), "small_b": (11, "bold"), "btn": (13, "bold"),
+            "pill": (11, "bold"),
+        }
+        self.fonts = f = {k: tkfont.Font(self, family=fam, size=sz, weight=wt)
+                          for k, (sz, wt) in self.font_base.items()}
+        self._scale = 1.0
+        self.configure(bg=C["bg"])
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        w, h = min(1240, sw), min(800, sh - 40)
+        self.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}")
+        self.minsize(640, 480)
+        if sh < 700:  # small touchscreen: use the whole screen (Esc leaves fullscreen)
+            self.attributes("-fullscreen", True)
+        self.bind("<F11>", lambda e: self.attributes("-fullscreen", not self.attributes("-fullscreen")))
+        self.bind("<Escape>", lambda e: self.attributes("-fullscreen", False))
+        self.bind("<Configure>", self._on_resize)
+        self._resize_job = None
 
-        frm = ttk.Frame(self, padding=14)
-        frm.pack(fill="both", expand=True)
+        self.root_frame = root = tk.Frame(self, bg=C["bg"])
+        root.pack(fill="both", expand=True, padx=28, pady=(20, 18))
 
-        heads = ["Sensor", "Temp (°C)", "Humidity (%)", "EC (µS/cm)"]
-        for c, h in enumerate(heads):
-            ttk.Label(frm, text=h, style="Head.TLabel").grid(row=0, column=c, padx=14, pady=(0, 8), sticky="w")
+        # header: large title + live status
+        hdr = tk.Frame(root, bg=C["bg"])
+        hdr.pack(fill="x")
+        left = tk.Frame(hdr, bg=C["bg"])
+        left.pack(side="left")
+        tk.Label(left, text="Soil Sensors", font=f["large"], bg=C["bg"], fg=C["text"]).pack(anchor="w")
+        tk.Label(left, text=f"Rizobox  ·  {len(self.cfg['sensors'])} probes  ·  "
+                            f"{dt.date.today():%A, %d %B}", font=f["sub"], bg=C["bg"], fg=C["text2"]).pack(anchor="w")
+        self.pill = StatusPill(hdr, f["pill"])
+        self.pill.pack(side="right", anchor="n", pady=(10, 0))
 
-        self.cells = []
+        # bottom bar: save info + actions
+        self.bar = bar = Card(root, radius=18, pad=14)
+        bar.pack(side="bottom", fill="x")
+        bb = bar.body
+        txt = tk.Frame(bb, bg=C["card"])
+        txt.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        self.info_lbl = tk.Label(txt, text="Nothing saved yet", font=f["small_b"], bg=C["card"],
+                                 fg=C["text"], anchor="w")
+        self.info_lbl.pack(fill="x")
+        self.next_lbl = tk.Label(txt, text=self._data_hint(), font=f["small"], bg=C["card"],
+                                 fg=C["text2"], anchor="w")
+        self.next_lbl.pack(fill="x")
+        self.btn = PillButton(bb, "Save & Sync", self.save_and_sync, f["btn"], primary=True, width=170)
+        self.btn.pack(side="right")
+        self.btn2 = PillButton(bb, "Open Folder", self.open_folder, f["btn"], primary=False, width=150)
+        self.btn2.pack(side="right", padx=10)
+
+        # sensor cards
+        self.grid_frame = tk.Frame(root, bg=C["bg"])
+        self.grid_frame.pack(fill="both", expand=True, pady=(14, 10))
+        self.cards = []
         for i, s in enumerate(self.cfg["sensors"], 1):
-            label = s.get("name", f"Sensor {i}")
-            if isinstance(s.get("channel"), int):
-                label += f"  (ch {s['channel']})"
-            ttk.Label(frm, text=label, style="Big.TLabel").grid(row=i, column=0, padx=14, pady=4, sticky="w")
-            row = []
-            for c in range(1, 4):
-                v = tk.StringVar(value="--")
-                ttk.Label(frm, textvariable=v, style="Big.TLabel", width=9).grid(row=i, column=c, padx=14, pady=4, sticky="w")
-                row.append(v)
-            self.cells.append(row)
+            sub = "Soil probe"
+            chans = sorted({m.get("channel") for m in (s.get("temp"), s.get("hum"), s.get("ec"))
+                            if isinstance(m, dict) and isinstance(m.get("channel"), int)})
+            if chans:
+                sub = "Channel " + " & ".join(str(c) for c in chans)
+            elif isinstance(s.get("channel"), int):
+                sub = f"Channel {s['channel']}"
+            self.cards.append(SensorCard(self.grid_frame, s.get("name", f"Sensor {i}"), sub, f))
+        self._cols = None
+        self.grid_frame.bind("<Configure>", self._layout)
 
-        bar = ttk.Frame(frm)
-        bar.grid(row=len(self.cells) + 1, column=0, columnspan=4, pady=(16, 4), sticky="ew")
-        self.btn = ttk.Button(bar, text="Save & Sync", style="Big.TButton", command=self.save_and_sync)
-        self.btn.pack(side="left")
-        ttk.Button(bar, text="Open data folder", command=self.open_folder).pack(side="left", padx=10)
+    def _on_resize(self, e):
+        if e.widget is self:
+            if self._resize_job:
+                self.after_cancel(self._resize_job)
+            self._resize_job = self.after(60, self._rescale)
 
-        self.status = tk.StringVar(value="Connecting…")
-        self.info = tk.StringVar(value="")
-        ttk.Label(frm, textvariable=self.status, foreground="#444").grid(row=len(self.cells) + 2, column=0, columnspan=4, sticky="w")
-        ttk.Label(frm, textvariable=self.info, foreground="#444").grid(row=len(self.cells) + 3, column=0, columnspan=4, sticky="w")
+    def _rescale(self):
+        self._resize_job = None
+        w, h = self.winfo_width(), self.winfo_height()
+        s = max(0.5, min(1.35, w / 1240, h / 800))
+        if abs(s - self._scale) < 0.03:
+            return
+        self._scale = s
+        for k, (sz, _wt) in self.font_base.items():
+            self.fonts[k].configure(size=max(7, round(sz * s)))
+        for b in (self.btn, self.btn2):
+            b.rescale(s)
+        self.pill.redraw()
+        self.root_frame.pack_configure(padx=round(28 * s), pady=(round(20 * s), round(18 * s)))
+        self.grid_frame.pack_configure(pady=(round(14 * s), round(10 * s)))
+        self.bar.set_pad(max(8, round(14 * s)))
+        for c in self.cards:
+            c.rescale(s)
+        self._cols = None
+        self._layout(type("E", (), {"width": self.grid_frame.winfo_width()}))
+
+    def _data_hint(self):
+        mins = float(self.cfg.get("auto_save_minutes", 0) or 0)
+        where = os.path.relpath(self.logger.data_dir, APP_DIR)
+        return f"Auto-saves every {mins:g} min to {where}" if mins > 0 else f"Data folder: {where}"
+
+    def _layout(self, e):
+        cols = 3 if e.width >= 720 else 2 if e.width >= 480 else 1
+        if cols == self._cols:
+            return
+        self._cols = cols
+        g = self.grid_frame
+        for c in range(3):
+            g.columnconfigure(c, weight=1 if c < cols else 0, uniform="c" if c < cols else "")
+        for k, card in enumerate(self.cards):
+            g8 = max(4, round(8 * self._scale))
+            card.grid(row=k // cols, column=k % cols, sticky="new", padx=g8, pady=g8)
+
+    def set_info(self, text, state="ok"):
+        color = {"ok": C["text"], "warn": TINT["warn"][1], "err": TINT["err"][1]}[state]
+        self.info_lbl.configure(text=text, fg=color)
 
     # ---------- reading ----------
     def poll(self):
@@ -249,19 +550,25 @@ class App(tk.Tk):
                 if kind == "data":
                     self.last = (dt.datetime.now(), payload)
                     errs = set()
-                    for row, r in zip(self.cells, payload):
-                        for var, k in zip(row, ("temp", "hum", "ec")):
-                            var.set("--" if r[k] is None else f"{r[k]:g}")
+                    for card, r in zip(self.cards, payload):
+                        card.update_reading(r)
                         if r["error"]:
                             errs.add(r["error"])
                     t = self.last[0].strftime("%H:%M:%S")
-                    self.status.set(f"Last read {t}" + (f"   ⚠ {'; '.join(errs)}" if errs else ""))
+                    if errs:
+                        what = f"{len(errs)} issues" if len(errs) > 1 else next(iter(errs))
+                        self.pill.set("warn", f"Updated {t}  ·  {what}")
+                    else:
+                        self.pill.set("ok", f"Live  ·  Updated {t}")
                 elif kind == "readerr":
-                    self.status.set(f"⚠ {payload}")
+                    msg = payload[:1].upper() + payload[1:]
+                    self.pill.set("idle" if "waiting" in payload else "err", msg)
+                    for card in self.cards:
+                        card.set_waiting()
                 elif kind == "sync":
                     ok, msg = payload
-                    self.info.set(("✔ " if ok else "⚠ ") + msg + "   " + dt.datetime.now().strftime("%H:%M:%S"))
-                    self.btn.state(["!disabled"])
+                    self.set_info(f"{msg}  ·  {dt.datetime.now():%H:%M}", "ok" if ok else "err")
+                    self.btn.set_enabled(True, "Save & Sync")
         except queue.Empty:
             pass
         self.after(200, self.drain)
@@ -275,10 +582,10 @@ class App(tk.Tk):
     def save_and_sync(self):
         path = self.save()
         if path is None:
-            messagebox.showwarning("No data", "No valid reading yet, nothing saved.")
+            self.set_info("No valid reading yet, nothing saved", "warn")
             return
-        self.info.set(f"Saved to {path}. Syncing…")
-        self.btn.state(["disabled"])
+        self.set_info(f"Saved to {os.path.basename(path)}  ·  Syncing…")
+        self.btn.set_enabled(False, "Syncing…")
         threading.Thread(target=lambda: self.q.put(("sync", run_sync(self.cfg))), daemon=True).start()
 
     def auto_tick(self):
@@ -291,10 +598,14 @@ class App(tk.Tk):
                 every = float(self.cfg.get("sync", {}).get("auto_sync_minutes", 60))
                 if self.last_auto_sync is None or (now - self.last_auto_sync).total_seconds() >= every * 60 - 5:
                     self.last_auto_sync = now
-                    self.info.set(f"Auto-saved to {os.path.basename(path)} at {now:%H:%M}. Syncing…")
+                    self.set_info(f"Auto-saved to {os.path.basename(path)} at {now:%H:%M}  ·  Syncing…")
                     threading.Thread(target=lambda: self.q.put(("sync", run_sync(self.cfg))), daemon=True).start()
                 else:
-                    self.info.set(f"Auto-saved to {os.path.basename(path)} at {now:%H:%M}")
+                    self.set_info(f"Auto-saved to {os.path.basename(path)} at {now:%H:%M}")
+        if self.next_auto:
+            left = max(0, int((self.next_auto - dt.datetime.now()).total_seconds()))
+            self.next_lbl.configure(text=f"Next auto-save in {left // 60}:{left % 60:02d}  ·  "
+                                         f"{os.path.relpath(self.logger.data_dir, APP_DIR)}")
         self.after(1000, self.auto_tick)
 
     def open_folder(self):

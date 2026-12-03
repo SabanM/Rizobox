@@ -5,6 +5,8 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 
 sudo apt-get update
 sudo apt-get install -y python3-tk python3-venv git
+# clean, Apple-like typeface for the app (falls back to the default font if missing)
+sudo apt-get install -y fonts-inter || true
 
 python3 -m venv --system-site-packages "$DIR/.venv"
 "$DIR/.venv/bin/pip" install --upgrade pip
